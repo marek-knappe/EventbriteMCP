@@ -16,7 +16,13 @@ const HEADERS = {
   Accept: "application/json",
 };
 
-async function api(method: string, path: string, params?: Record<string, string>, body?: unknown): Promise<string> {
+type ApiResult = { text: string; isError?: boolean };
+
+function result(r: ApiResult) {
+  return { content: [{ type: "text" as const, text: r.text }], ...(r.isError ? { isError: true } : {}) };
+}
+
+async function api(method: string, path: string, params?: Record<string, string>, body?: unknown): Promise<ApiResult> {
   const url = new URL(`${BASE}${path}`);
   if (params) {
     for (const [k, v] of Object.entries(params)) {
@@ -32,18 +38,36 @@ async function api(method: string, path: string, params?: Record<string, string>
 
   if (!res.ok) {
     const text = await res.text();
-    return JSON.stringify({ error: true, status: res.status, statusText: res.statusText, body: text });
+    return { text: JSON.stringify({ error: true, status: res.status, statusText: res.statusText, body: text }), isError: true };
   }
 
-  if (res.status === 204) return JSON.stringify({ success: true });
+  if (res.status === 204) return { text: JSON.stringify({ success: true }) };
   const data = await res.json();
-  return JSON.stringify(data, null, 2);
+  return { text: JSON.stringify(data, null, 2) };
 }
 
+function parseCost(input: string): { currency: string; value: number } {
+  const parts = input.split(",");
+  if (parts.length !== 2) throw new Error(`Invalid cost format "${input}". Expected "CURRENCY,AMOUNT" (e.g. "USD,1000")`);
+  const value = parseInt(parts[1], 10);
+  if (isNaN(value)) throw new Error(`Invalid cost amount "${parts[1]}". Must be a number in minor units.`);
+  return { currency: parts[0], value };
+}
+
+let cachedOrgId: string | null = null;
+
 async function getOrgId(): Promise<string> {
+  if (cachedOrgId) return cachedOrgId;
   const res = await fetch(`${BASE}/users/me/organizations/`, { headers: HEADERS });
-  const data = await res.json() as { organizations: { id: string }[] };
-  return data.organizations[0].id;
+  if (!res.ok) {
+    throw new Error(`Failed to fetch organizations: HTTP ${res.status} ${res.statusText}`);
+  }
+  const data = await res.json() as { organizations?: { id: string }[] };
+  if (!data.organizations || data.organizations.length === 0) {
+    throw new Error("No organizations found for this Eventbrite account");
+  }
+  cachedOrgId = data.organizations[0].id;
+  return cachedOrgId;
 }
 
 const server = new McpServer({ name: "eventbrite", version: "1.0.0" });
@@ -62,7 +86,7 @@ server.registerTool(
   },
   async ({ status, page, page_size }) => {
     const orgId = await getOrgId();
-    return { content: [{ type: "text" as const, text: await api("GET", `/organizations/${orgId}/events/`, { status: status ?? "", page: page ?? "", page_size: page_size ?? "" }) }] };
+    return result(await api("GET", `/organizations/${orgId}/events/`, { status: status ?? "", page: page ?? "", page_size: page_size ?? "" }));
   }
 );
 
@@ -72,9 +96,7 @@ server.registerTool(
     description: "Get details for a specific event",
     inputSchema: z.object({ event_id: z.string().describe("Event ID") }),
   },
-  async ({ event_id }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/events/${encodeURIComponent(event_id)}/`) }],
-  })
+  async ({ event_id }) => result(await api("GET", `/events/${encodeURIComponent(event_id)}/`))
 );
 
 server.registerTool(
@@ -91,8 +113,7 @@ server.registerTool(
       venue_id: z.string().optional().describe("Venue ID"),
     }),
   },
-  async ({ name, start_utc, end_utc, timezone, currency, description, venue_id }) => ({
-    content: [{ type: "text" as const, text: await api("POST", "/events/", undefined, {
+  async ({ name, start_utc, end_utc, timezone, currency, description, venue_id }) => result(await api("POST", "/events/", undefined, {
       event: {
         name: { html: name },
         start: { utc: start_utc, timezone },
@@ -101,8 +122,7 @@ server.registerTool(
         ...(description ? { description: { html: description } } : {}),
         ...(venue_id ? { venue_id } : {}),
       },
-    }) }],
-  })
+    }))
 );
 
 server.registerTool(
@@ -126,7 +146,7 @@ server.registerTool(
     if (end_utc && timezone) event.end = { utc: end_utc, timezone };
     if (description) event.description = { html: description };
     if (venue_id) event.venue_id = venue_id;
-    return { content: [{ type: "text" as const, text: await api("POST", `/events/${encodeURIComponent(event_id)}/`, undefined, { event }) }] };
+    return result(await api("POST", `/events/${encodeURIComponent(event_id)}/`, undefined, { event }));
   }
 );
 
@@ -136,9 +156,7 @@ server.registerTool(
     description: "Publish a draft event to make it live",
     inputSchema: z.object({ event_id: z.string().describe("Event ID") }),
   },
-  async ({ event_id }) => ({
-    content: [{ type: "text" as const, text: await api("POST", `/events/${encodeURIComponent(event_id)}/publish/`) }],
-  })
+  async ({ event_id }) => result(await api("POST", `/events/${encodeURIComponent(event_id)}/publish/`))
 );
 
 server.registerTool(
@@ -147,9 +165,7 @@ server.registerTool(
     description: "Unpublish a live event back to draft",
     inputSchema: z.object({ event_id: z.string().describe("Event ID") }),
   },
-  async ({ event_id }) => ({
-    content: [{ type: "text" as const, text: await api("POST", `/events/${encodeURIComponent(event_id)}/unpublish/`) }],
-  })
+  async ({ event_id }) => result(await api("POST", `/events/${encodeURIComponent(event_id)}/unpublish/`))
 );
 
 server.registerTool(
@@ -158,9 +174,7 @@ server.registerTool(
     description: "Cancel an event",
     inputSchema: z.object({ event_id: z.string().describe("Event ID") }),
   },
-  async ({ event_id }) => ({
-    content: [{ type: "text" as const, text: await api("POST", `/events/${encodeURIComponent(event_id)}/cancel/`) }],
-  })
+  async ({ event_id }) => result(await api("POST", `/events/${encodeURIComponent(event_id)}/cancel/`))
 );
 
 server.registerTool(
@@ -169,9 +183,7 @@ server.registerTool(
     description: "Delete an event (must be draft or canceled)",
     inputSchema: z.object({ event_id: z.string().describe("Event ID") }),
   },
-  async ({ event_id }) => ({
-    content: [{ type: "text" as const, text: await api("DELETE", `/events/${encodeURIComponent(event_id)}/`) }],
-  })
+  async ({ event_id }) => result(await api("DELETE", `/events/${encodeURIComponent(event_id)}/`))
 );
 
 server.registerTool(
@@ -183,9 +195,7 @@ server.registerTool(
       status: z.string().optional().describe("Filter by status"),
     }),
   },
-  async ({ venue_id, status }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/venues/${encodeURIComponent(venue_id)}/events/`, { status: status ?? "" }) }],
-  })
+  async ({ venue_id, status }) => result(await api("GET", `/venues/${encodeURIComponent(venue_id)}/events/`, { status: status ?? "" }))
 );
 
 // ── Attendees ──
@@ -200,9 +210,7 @@ server.registerTool(
       page: z.string().optional().describe("Page number"),
     }),
   },
-  async ({ event_id, status, page }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/events/${encodeURIComponent(event_id)}/attendees/`, { status: status ?? "", page: page ?? "" }) }],
-  })
+  async ({ event_id, status, page }) => result(await api("GET", `/events/${encodeURIComponent(event_id)}/attendees/`, { status: status ?? "", page: page ?? "" }))
 );
 
 server.registerTool(
@@ -215,7 +223,7 @@ server.registerTool(
   },
   async ({ page }) => {
     const orgId = await getOrgId();
-    return { content: [{ type: "text" as const, text: await api("GET", `/organizations/${orgId}/attendees/`, { page: page ?? "" }) }] };
+    return result(await api("GET", `/organizations/${orgId}/attendees/`, { page: page ?? "" }));
   }
 );
 
@@ -228,9 +236,7 @@ server.registerTool(
       attendee_id: z.string().describe("Attendee ID"),
     }),
   },
-  async ({ event_id, attendee_id }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/events/${encodeURIComponent(event_id)}/attendees/${encodeURIComponent(attendee_id)}/`) }],
-  })
+  async ({ event_id, attendee_id }) => result(await api("GET", `/events/${encodeURIComponent(event_id)}/attendees/${encodeURIComponent(attendee_id)}/`))
 );
 
 // ── Orders ──
@@ -241,9 +247,7 @@ server.registerTool(
     description: "Get order details by order ID",
     inputSchema: z.object({ order_id: z.string().describe("Order ID") }),
   },
-  async ({ order_id }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/orders/${encodeURIComponent(order_id)}/`) }],
-  })
+  async ({ order_id }) => result(await api("GET", `/orders/${encodeURIComponent(order_id)}/`))
 );
 
 server.registerTool(
@@ -256,9 +260,7 @@ server.registerTool(
       page: z.string().optional().describe("Page number"),
     }),
   },
-  async ({ event_id, status, page }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/events/${encodeURIComponent(event_id)}/orders/`, { status: status ?? "", page: page ?? "" }) }],
-  })
+  async ({ event_id, status, page }) => result(await api("GET", `/events/${encodeURIComponent(event_id)}/orders/`, { status: status ?? "", page: page ?? "" }))
 );
 
 server.registerTool(
@@ -272,7 +274,7 @@ server.registerTool(
   },
   async ({ status, page }) => {
     const orgId = await getOrgId();
-    return { content: [{ type: "text" as const, text: await api("GET", `/organizations/${orgId}/orders/`, { status: status ?? "", page: page ?? "" }) }] };
+    return result(await api("GET", `/organizations/${orgId}/orders/`, { status: status ?? "", page: page ?? "" }));
   }
 );
 
@@ -284,9 +286,7 @@ server.registerTool(
     description: "List ticket classes for an event",
     inputSchema: z.object({ event_id: z.string().describe("Event ID") }),
   },
-  async ({ event_id }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/events/${encodeURIComponent(event_id)}/ticket_classes/`) }],
-  })
+  async ({ event_id }) => result(await api("GET", `/events/${encodeURIComponent(event_id)}/ticket_classes/`))
 );
 
 server.registerTool(
@@ -298,9 +298,7 @@ server.registerTool(
       ticket_class_id: z.string().describe("Ticket class ID"),
     }),
   },
-  async ({ event_id, ticket_class_id }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/events/${encodeURIComponent(event_id)}/ticket_classes/${encodeURIComponent(ticket_class_id)}/`) }],
-  })
+  async ({ event_id, ticket_class_id }) => result(await api("GET", `/events/${encodeURIComponent(event_id)}/ticket_classes/${encodeURIComponent(ticket_class_id)}/`))
 );
 
 server.registerTool(
@@ -321,10 +319,9 @@ server.registerTool(
     if (free !== undefined) ticket_class.free = free;
     if (donation !== undefined) ticket_class.donation = donation;
     if (cost) {
-      const [currency, value] = cost.split(",");
-      ticket_class.cost = { currency, value: parseInt(value) };
+      ticket_class.cost = parseCost(cost);
     }
-    return { content: [{ type: "text" as const, text: await api("POST", `/events/${encodeURIComponent(event_id)}/ticket_classes/`, undefined, { ticket_class }) }] };
+    return result(await api("POST", `/events/${encodeURIComponent(event_id)}/ticket_classes/`, undefined, { ticket_class }));
   }
 );
 
@@ -343,7 +340,7 @@ server.registerTool(
     const ticket_class: Record<string, unknown> = {};
     if (name) ticket_class.name = name;
     if (quantity_total !== undefined) ticket_class.quantity_total = quantity_total;
-    return { content: [{ type: "text" as const, text: await api("POST", `/events/${encodeURIComponent(event_id)}/ticket_classes/${encodeURIComponent(ticket_class_id)}/`, undefined, { ticket_class }) }] };
+    return result(await api("POST", `/events/${encodeURIComponent(event_id)}/ticket_classes/${encodeURIComponent(ticket_class_id)}/`, undefined, { ticket_class }));
   }
 );
 
@@ -359,7 +356,7 @@ server.registerTool(
   },
   async ({ page }) => {
     const orgId = await getOrgId();
-    return { content: [{ type: "text" as const, text: await api("GET", `/organizations/${orgId}/venues/`, { page: page ?? "" }) }] };
+    return result(await api("GET", `/organizations/${orgId}/venues/`, { page: page ?? "" }));
   }
 );
 
@@ -369,9 +366,7 @@ server.registerTool(
     description: "Get venue details",
     inputSchema: z.object({ venue_id: z.string().describe("Venue ID") }),
   },
-  async ({ venue_id }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/venues/${encodeURIComponent(venue_id)}/`) }],
-  })
+  async ({ venue_id }) => result(await api("GET", `/venues/${encodeURIComponent(venue_id)}/`))
 );
 
 server.registerTool(
@@ -397,7 +392,7 @@ server.registerTool(
     if (postal_code) address.postal_code = postal_code;
     if (country) address.country = country;
     if (Object.keys(address).length > 0) venue.address = address;
-    return { content: [{ type: "text" as const, text: await api("POST", `/organizations/${orgId}/venues/`, undefined, { venue }) }] };
+    return result(await api("POST", `/organizations/${orgId}/venues/`, undefined, { venue }));
   }
 );
 
@@ -425,7 +420,7 @@ server.registerTool(
     if (postal_code) address.postal_code = postal_code;
     if (country) address.country = country;
     if (Object.keys(address).length > 0) venue.address = address;
-    return { content: [{ type: "text" as const, text: await api("POST", `/venues/${encodeURIComponent(venue_id)}/`, undefined, { venue }) }] };
+    return result(await api("POST", `/venues/${encodeURIComponent(venue_id)}/`, undefined, { venue }));
   }
 );
 
@@ -437,9 +432,7 @@ server.registerTool(
     description: "Get your own Eventbrite user account info",
     inputSchema: z.object({}),
   },
-  async () => ({
-    content: [{ type: "text" as const, text: await api("GET", "/users/me/") }],
-  })
+  async () => result(await api("GET", "/users/me/"))
 );
 
 server.registerTool(
@@ -448,9 +441,7 @@ server.registerTool(
     description: "Get a user account by ID",
     inputSchema: z.object({ user_id: z.string().describe("User ID") }),
   },
-  async ({ user_id }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/users/${encodeURIComponent(user_id)}/`) }],
-  })
+  async ({ user_id }) => result(await api("GET", `/users/${encodeURIComponent(user_id)}/`))
 );
 
 // ── Organizations ──
@@ -461,9 +452,7 @@ server.registerTool(
     description: "List your organizations",
     inputSchema: z.object({}),
   },
-  async () => ({
-    content: [{ type: "text" as const, text: await api("GET", "/users/me/organizations/") }],
-  })
+  async () => result(await api("GET", "/users/me/organizations/"))
 );
 
 server.registerTool(
@@ -474,7 +463,7 @@ server.registerTool(
   },
   async ({ page }) => {
     const orgId = await getOrgId();
-    return { content: [{ type: "text" as const, text: await api("GET", `/organizations/${orgId}/members/`, { page: page ?? "" }) }] };
+    return result(await api("GET", `/organizations/${orgId}/members/`, { page: page ?? "" }));
   }
 );
 
@@ -486,7 +475,7 @@ server.registerTool(
   },
   async () => {
     const orgId = await getOrgId();
-    return { content: [{ type: "text" as const, text: await api("GET", `/organizations/${orgId}/roles/`) }] };
+    return result(await api("GET", `/organizations/${orgId}/roles/`));
   }
 );
 
@@ -498,9 +487,7 @@ server.registerTool(
     description: "Get event series details",
     inputSchema: z.object({ series_id: z.string().describe("Series ID") }),
   },
-  async ({ series_id }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/series/${encodeURIComponent(series_id)}/`) }],
-  })
+  async ({ series_id }) => result(await api("GET", `/series/${encodeURIComponent(series_id)}/`))
 );
 
 server.registerTool(
@@ -512,9 +499,7 @@ server.registerTool(
       page: z.string().optional().describe("Page number"),
     }),
   },
-  async ({ series_id, page }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/series/${encodeURIComponent(series_id)}/events/`, { page: page ?? "" }) }],
-  })
+  async ({ series_id, page }) => result(await api("GET", `/series/${encodeURIComponent(series_id)}/events/`, { page: page ?? "" }))
 );
 
 // ── Event Description ──
@@ -525,9 +510,7 @@ server.registerTool(
     description: "Get full HTML description for an event",
     inputSchema: z.object({ event_id: z.string().describe("Event ID") }),
   },
-  async ({ event_id }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/events/${encodeURIComponent(event_id)}/description/`) }],
-  })
+  async ({ event_id }) => result(await api("GET", `/events/${encodeURIComponent(event_id)}/description/`))
 );
 
 // ── Copy Event ──
@@ -538,9 +521,7 @@ server.registerTool(
     description: "Copy/duplicate an event",
     inputSchema: z.object({ event_id: z.string().describe("Event ID to copy") }),
   },
-  async ({ event_id }) => ({
-    content: [{ type: "text" as const, text: await api("POST", `/events/${encodeURIComponent(event_id)}/copy/`) }],
-  })
+  async ({ event_id }) => result(await api("POST", `/events/${encodeURIComponent(event_id)}/copy/`))
 );
 
 // ── Structured Content ──
@@ -551,9 +532,7 @@ server.registerTool(
     description: "Get the latest published structured content for an event",
     inputSchema: z.object({ event_id: z.string().describe("Event ID") }),
   },
-  async ({ event_id }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/events/${encodeURIComponent(event_id)}/structured_content/`) }],
-  })
+  async ({ event_id }) => result(await api("GET", `/events/${encodeURIComponent(event_id)}/structured_content/`))
 );
 
 server.registerTool(
@@ -562,9 +541,7 @@ server.registerTool(
     description: "Get the latest working/draft version of structured content for an event",
     inputSchema: z.object({ event_id: z.string().describe("Event ID") }),
   },
-  async ({ event_id }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/events/${encodeURIComponent(event_id)}/structured_content/?purpose=listing`) }],
-  })
+  async ({ event_id }) => result(await api("GET", `/events/${encodeURIComponent(event_id)}/structured_content/?purpose=listing`))
 );
 
 // ── Display Settings ──
@@ -575,9 +552,7 @@ server.registerTool(
     description: "Get display settings for an event",
     inputSchema: z.object({ event_id: z.string().describe("Event ID") }),
   },
-  async ({ event_id }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/events/${encodeURIComponent(event_id)}/display_settings/`) }],
-  })
+  async ({ event_id }) => result(await api("GET", `/events/${encodeURIComponent(event_id)}/display_settings/`))
 );
 
 server.registerTool(
@@ -594,7 +569,7 @@ server.registerTool(
     const display_settings: Record<string, unknown> = {};
     if (show_remaining !== undefined) display_settings.show_remaining = show_remaining;
     if (show_map !== undefined) display_settings.show_map = show_map;
-    return { content: [{ type: "text" as const, text: await api("POST", `/events/${encodeURIComponent(event_id)}/display_settings/`, undefined, { display_settings }) }] };
+    return result(await api("POST", `/events/${encodeURIComponent(event_id)}/display_settings/`, undefined, { display_settings }));
   }
 );
 
@@ -606,9 +581,7 @@ server.registerTool(
     description: "Get ticket buyer settings for an event",
     inputSchema: z.object({ event_id: z.string().describe("Event ID") }),
   },
-  async ({ event_id }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/events/${encodeURIComponent(event_id)}/ticket_buyer_settings/`) }],
-  })
+  async ({ event_id }) => result(await api("GET", `/events/${encodeURIComponent(event_id)}/ticket_buyer_settings/`))
 );
 
 // ── Text Overrides ──
@@ -619,9 +592,7 @@ server.registerTool(
     description: "Get text overrides for an event",
     inputSchema: z.object({ event_id: z.string().describe("Event ID") }),
   },
-  async ({ event_id }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/events/${encodeURIComponent(event_id)}/text_overrides/`) }],
-  })
+  async ({ event_id }) => result(await api("GET", `/events/${encodeURIComponent(event_id)}/text_overrides/`))
 );
 
 // ── Categories ──
@@ -632,9 +603,7 @@ server.registerTool(
     description: "List all event categories",
     inputSchema: z.object({}),
   },
-  async () => ({
-    content: [{ type: "text" as const, text: await api("GET", "/categories/") }],
-  })
+  async () => result(await api("GET", "/categories/"))
 );
 
 server.registerTool(
@@ -643,9 +612,7 @@ server.registerTool(
     description: "Get a category by ID",
     inputSchema: z.object({ category_id: z.string().describe("Category ID") }),
   },
-  async ({ category_id }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/categories/${encodeURIComponent(category_id)}/`) }],
-  })
+  async ({ category_id }) => result(await api("GET", `/categories/${encodeURIComponent(category_id)}/`))
 );
 
 server.registerTool(
@@ -654,9 +621,7 @@ server.registerTool(
     description: "List all event subcategories",
     inputSchema: z.object({}),
   },
-  async () => ({
-    content: [{ type: "text" as const, text: await api("GET", "/subcategories/") }],
-  })
+  async () => result(await api("GET", "/subcategories/"))
 );
 
 server.registerTool(
@@ -665,9 +630,7 @@ server.registerTool(
     description: "Get a subcategory by ID",
     inputSchema: z.object({ subcategory_id: z.string().describe("Subcategory ID") }),
   },
-  async ({ subcategory_id }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/subcategories/${encodeURIComponent(subcategory_id)}/`) }],
-  })
+  async ({ subcategory_id }) => result(await api("GET", `/subcategories/${encodeURIComponent(subcategory_id)}/`))
 );
 
 // ── Formats ──
@@ -678,9 +641,7 @@ server.registerTool(
     description: "List all event formats (e.g. conference, seminar, concert)",
     inputSchema: z.object({}),
   },
-  async () => ({
-    content: [{ type: "text" as const, text: await api("GET", "/formats/") }],
-  })
+  async () => result(await api("GET", "/formats/"))
 );
 
 server.registerTool(
@@ -689,9 +650,7 @@ server.registerTool(
     description: "Get an event format by ID",
     inputSchema: z.object({ format_id: z.string().describe("Format ID") }),
   },
-  async ({ format_id }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/formats/${encodeURIComponent(format_id)}/`) }],
-  })
+  async ({ format_id }) => result(await api("GET", `/formats/${encodeURIComponent(format_id)}/`))
 );
 
 // ── Discounts ──
@@ -707,7 +666,7 @@ server.registerTool(
   },
   async ({ page, code }) => {
     const orgId = await getOrgId();
-    return { content: [{ type: "text" as const, text: await api("GET", `/organizations/${orgId}/discounts/`, { page: page ?? "", code: code ?? "" }) }] };
+    return result(await api("GET", `/organizations/${orgId}/discounts/`, { page: page ?? "", code: code ?? "" }));
   }
 );
 
@@ -717,9 +676,7 @@ server.registerTool(
     description: "Get a discount by ID",
     inputSchema: z.object({ discount_id: z.string().describe("Discount ID") }),
   },
-  async ({ discount_id }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/discounts/${encodeURIComponent(discount_id)}/`) }],
-  })
+  async ({ discount_id }) => result(await api("GET", `/discounts/${encodeURIComponent(discount_id)}/`))
 );
 
 server.registerTool(
@@ -739,12 +696,11 @@ server.registerTool(
     const discount: Record<string, unknown> = { code, type };
     if (percent_off) discount.percent_off = percent_off;
     if (amount_off) {
-      const [currency, value] = amount_off.split(",");
-      discount.amount_off = { currency, value: parseInt(value) };
+      discount.amount_off = parseCost(amount_off);
     }
     if (event_id) discount.event_id = event_id;
     if (quantity_available !== undefined) discount.quantity_available = quantity_available;
-    return { content: [{ type: "text" as const, text: await api("POST", "/discounts/", undefined, { discount }) }] };
+    return result(await api("POST", "/discounts/", undefined, { discount }));
   }
 );
 
@@ -764,7 +720,7 @@ server.registerTool(
     if (code) discount.code = code;
     if (percent_off) discount.percent_off = percent_off;
     if (quantity_available !== undefined) discount.quantity_available = quantity_available;
-    return { content: [{ type: "text" as const, text: await api("POST", `/discounts/${encodeURIComponent(discount_id)}/`, undefined, { discount }) }] };
+    return result(await api("POST", `/discounts/${encodeURIComponent(discount_id)}/`, undefined, { discount }));
   }
 );
 
@@ -774,9 +730,7 @@ server.registerTool(
     description: "Delete a discount",
     inputSchema: z.object({ discount_id: z.string().describe("Discount ID") }),
   },
-  async ({ discount_id }) => ({
-    content: [{ type: "text" as const, text: await api("DELETE", `/discounts/${encodeURIComponent(discount_id)}/`) }],
-  })
+  async ({ discount_id }) => result(await api("DELETE", `/discounts/${encodeURIComponent(discount_id)}/`))
 );
 
 // ── Questions (Default) ──
@@ -787,9 +741,7 @@ server.registerTool(
     description: "List default questions for an event",
     inputSchema: z.object({ event_id: z.string().describe("Event ID") }),
   },
-  async ({ event_id }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/events/${encodeURIComponent(event_id)}/questions/`) }],
-  })
+  async ({ event_id }) => result(await api("GET", `/events/${encodeURIComponent(event_id)}/questions/`))
 );
 
 server.registerTool(
@@ -801,9 +753,7 @@ server.registerTool(
       question_id: z.string().describe("Question ID"),
     }),
   },
-  async ({ event_id, question_id }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/events/${encodeURIComponent(event_id)}/questions/${encodeURIComponent(question_id)}/`) }],
-  })
+  async ({ event_id, question_id }) => result(await api("GET", `/events/${encodeURIComponent(event_id)}/questions/${encodeURIComponent(question_id)}/`))
 );
 
 // ── Questions (Custom) ──
@@ -814,9 +764,7 @@ server.registerTool(
     description: "List custom questions for an event",
     inputSchema: z.object({ event_id: z.string().describe("Event ID") }),
   },
-  async ({ event_id }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/events/${encodeURIComponent(event_id)}/canned_questions/`) }],
-  })
+  async ({ event_id }) => result(await api("GET", `/events/${encodeURIComponent(event_id)}/canned_questions/`))
 );
 
 server.registerTool(
@@ -828,9 +776,7 @@ server.registerTool(
       question_id: z.string().describe("Question ID"),
     }),
   },
-  async ({ event_id, question_id }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/events/${encodeURIComponent(event_id)}/canned_questions/${encodeURIComponent(question_id)}/`) }],
-  })
+  async ({ event_id, question_id }) => result(await api("GET", `/events/${encodeURIComponent(event_id)}/canned_questions/${encodeURIComponent(question_id)}/`))
 );
 
 // ── Ticket Groups ──
@@ -843,7 +789,7 @@ server.registerTool(
   },
   async ({ page }) => {
     const orgId = await getOrgId();
-    return { content: [{ type: "text" as const, text: await api("GET", `/organizations/${orgId}/ticket_groups/`, { page: page ?? "" }) }] };
+    return result(await api("GET", `/organizations/${orgId}/ticket_groups/`, { page: page ?? "" }));
   }
 );
 
@@ -853,9 +799,7 @@ server.registerTool(
     description: "Get a ticket group by ID",
     inputSchema: z.object({ ticket_group_id: z.string().describe("Ticket group ID") }),
   },
-  async ({ ticket_group_id }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/ticket_groups/${encodeURIComponent(ticket_group_id)}/`) }],
-  })
+  async ({ ticket_group_id }) => result(await api("GET", `/ticket_groups/${encodeURIComponent(ticket_group_id)}/`))
 );
 
 server.registerTool(
@@ -867,9 +811,7 @@ server.registerTool(
       event_id: z.string().describe("Event ID"),
     }),
   },
-  async ({ name, event_id }) => ({
-    content: [{ type: "text" as const, text: await api("POST", "/ticket_groups/", undefined, { ticket_group: { name, event_id } }) }],
-  })
+  async ({ name, event_id }) => result(await api("POST", "/ticket_groups/", undefined, { ticket_group: { name, event_id } }))
 );
 
 server.registerTool(
@@ -878,9 +820,7 @@ server.registerTool(
     description: "Delete a ticket group",
     inputSchema: z.object({ ticket_group_id: z.string().describe("Ticket group ID") }),
   },
-  async ({ ticket_group_id }) => ({
-    content: [{ type: "text" as const, text: await api("DELETE", `/ticket_groups/${encodeURIComponent(ticket_group_id)}/`) }],
-  })
+  async ({ ticket_group_id }) => result(await api("DELETE", `/ticket_groups/${encodeURIComponent(ticket_group_id)}/`))
 );
 
 // ── Inventory Tiers ──
@@ -891,9 +831,7 @@ server.registerTool(
     description: "List inventory tiers for an event",
     inputSchema: z.object({ event_id: z.string().describe("Event ID") }),
   },
-  async ({ event_id }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/events/${encodeURIComponent(event_id)}/inventory_tiers/`) }],
-  })
+  async ({ event_id }) => result(await api("GET", `/events/${encodeURIComponent(event_id)}/inventory_tiers/`))
 );
 
 server.registerTool(
@@ -902,9 +840,7 @@ server.registerTool(
     description: "Get an inventory tier by ID",
     inputSchema: z.object({ inventory_tier_id: z.string().describe("Inventory tier ID") }),
   },
-  async ({ inventory_tier_id }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/inventory_tiers/${encodeURIComponent(inventory_tier_id)}/`) }],
-  })
+  async ({ inventory_tier_id }) => result(await api("GET", `/inventory_tiers/${encodeURIComponent(inventory_tier_id)}/`))
 );
 
 server.registerTool(
@@ -913,9 +849,7 @@ server.registerTool(
     description: "Delete an inventory tier",
     inputSchema: z.object({ inventory_tier_id: z.string().describe("Inventory tier ID") }),
   },
-  async ({ inventory_tier_id }) => ({
-    content: [{ type: "text" as const, text: await api("DELETE", `/inventory_tiers/${encodeURIComponent(inventory_tier_id)}/`) }],
-  })
+  async ({ inventory_tier_id }) => result(await api("DELETE", `/inventory_tiers/${encodeURIComponent(inventory_tier_id)}/`))
 );
 
 // ── Capacity Tiers ──
@@ -926,9 +860,7 @@ server.registerTool(
     description: "Get a capacity tier for an event",
     inputSchema: z.object({ event_id: z.string().describe("Event ID") }),
   },
-  async ({ event_id }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/events/${encodeURIComponent(event_id)}/capacity_tier/`) }],
-  })
+  async ({ event_id }) => result(await api("GET", `/events/${encodeURIComponent(event_id)}/capacity_tier/`))
 );
 
 // ── Teams ──
@@ -939,9 +871,7 @@ server.registerTool(
     description: "List teams for an event",
     inputSchema: z.object({ event_id: z.string().describe("Event ID") }),
   },
-  async ({ event_id }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/events/${encodeURIComponent(event_id)}/teams/`) }],
-  })
+  async ({ event_id }) => result(await api("GET", `/events/${encodeURIComponent(event_id)}/teams/`))
 );
 
 server.registerTool(
@@ -953,9 +883,7 @@ server.registerTool(
       team_id: z.string().describe("Team ID"),
     }),
   },
-  async ({ event_id, team_id }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/events/${encodeURIComponent(event_id)}/teams/${encodeURIComponent(team_id)}/`) }],
-  })
+  async ({ event_id, team_id }) => result(await api("GET", `/events/${encodeURIComponent(event_id)}/teams/${encodeURIComponent(team_id)}/`))
 );
 
 server.registerTool(
@@ -967,9 +895,7 @@ server.registerTool(
       team_id: z.string().describe("Team ID"),
     }),
   },
-  async ({ event_id, team_id }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/events/${encodeURIComponent(event_id)}/teams/${encodeURIComponent(team_id)}/attendees/`) }],
-  })
+  async ({ event_id, team_id }) => result(await api("GET", `/events/${encodeURIComponent(event_id)}/teams/${encodeURIComponent(team_id)}/attendees/`))
 );
 
 // ── Reports ──
@@ -983,9 +909,7 @@ server.registerTool(
       date_facet: z.string().optional().describe("Group by: day, event, summary"),
     }),
   },
-  async ({ event_id, date_facet }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/reports/sales/`, { event_ids: event_id, date_facet: date_facet ?? "" }) }],
-  })
+  async ({ event_id, date_facet }) => result(await api("GET", `/reports/sales/`, { event_ids: event_id, date_facet: date_facet ?? "" }))
 );
 
 server.registerTool(
@@ -994,9 +918,7 @@ server.registerTool(
     description: "Get attendee report for an event",
     inputSchema: z.object({ event_id: z.string().describe("Event ID") }),
   },
-  async ({ event_id }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/reports/attendees/`, { event_ids: event_id }) }],
-  })
+  async ({ event_id }) => result(await api("GET", `/reports/attendees/`, { event_ids: event_id }))
 );
 
 // ── Media ──
@@ -1007,9 +929,7 @@ server.registerTool(
     description: "Get media details by ID",
     inputSchema: z.object({ media_id: z.string().describe("Media ID") }),
   },
-  async ({ media_id }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/media/${encodeURIComponent(media_id)}/`) }],
-  })
+  async ({ media_id }) => result(await api("GET", `/media/${encodeURIComponent(media_id)}/`))
 );
 
 // ── Webhooks ──
@@ -1022,7 +942,7 @@ server.registerTool(
   },
   async () => {
     const orgId = await getOrgId();
-    return { content: [{ type: "text" as const, text: await api("GET", `/organizations/${orgId}/webhooks/`) }] };
+    return result(await api("GET", `/organizations/${orgId}/webhooks/`));
   }
 );
 
@@ -1040,7 +960,7 @@ server.registerTool(
     const orgId = await getOrgId();
     const body: Record<string, unknown> = { endpoint_url, actions };
     if (event_id) body.event_id = event_id;
-    return { content: [{ type: "text" as const, text: await api("POST", `/organizations/${orgId}/webhooks/`, undefined, body) }] };
+    return result(await api("POST", `/organizations/${orgId}/webhooks/`, undefined, body));
   }
 );
 
@@ -1050,9 +970,7 @@ server.registerTool(
     description: "Delete a webhook",
     inputSchema: z.object({ webhook_id: z.string().describe("Webhook ID") }),
   },
-  async ({ webhook_id }) => ({
-    content: [{ type: "text" as const, text: await api("DELETE", `/webhooks/${encodeURIComponent(webhook_id)}/`) }],
-  })
+  async ({ webhook_id }) => result(await api("DELETE", `/webhooks/${encodeURIComponent(webhook_id)}/`))
 );
 
 // ── Seat Maps ──
@@ -1065,7 +983,7 @@ server.registerTool(
   },
   async () => {
     const orgId = await getOrgId();
-    return { content: [{ type: "text" as const, text: await api("GET", `/organizations/${orgId}/seat_maps/`) }] };
+    return result(await api("GET", `/organizations/${orgId}/seat_maps/`));
   }
 );
 
@@ -1080,9 +998,7 @@ server.registerTool(
       page: z.string().optional().describe("Page number"),
     }),
   },
-  async ({ user_id, page }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/users/${encodeURIComponent(user_id)}/orders/`, { page: page ?? "" }) }],
-  })
+  async ({ user_id, page }) => result(await api("GET", `/users/${encodeURIComponent(user_id)}/orders/`, { page: page ?? "" }))
 );
 
 // ── Balance ──
@@ -1093,9 +1009,7 @@ server.registerTool(
     description: "Get remaining balance for an event",
     inputSchema: z.object({ event_id: z.string().describe("Event ID") }),
   },
-  async ({ event_id }) => ({
-    content: [{ type: "text" as const, text: await api("GET", `/events/${encodeURIComponent(event_id)}/payout_summary/`) }],
-  })
+  async ({ event_id }) => result(await api("GET", `/events/${encodeURIComponent(event_id)}/payout_summary/`))
 );
 
 // ── Start Server ──
