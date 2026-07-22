@@ -1,0 +1,8 @@
+{
+  "name": "eventbrite-mcp",
+  "description": "MCP server for Eventbrite API — events, attendees, orders, tickets, and venues",
+  "version": "1.0.0",
+  "author": {
+    "name": "Marek Knappe"
+  }
+}

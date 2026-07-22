@@ -1,0 +1,19 @@
+{
+  "name": "eventbrite-marketplace",
+  "owner": {
+    "name": "Marek Knappe"
+  },
+  "plugins": [
+    {
+      "name": "eventbrite-mcp",
+      "source": ".",
+      "description": "MCP server for Eventbrite API — events, attendees, orders, tickets, and venues",
+      "version": "1.0.0",
+      "author": {
+        "name": "Marek Knappe"
+      },
+      "homepage": "https://github.com/marek-knappe/EventbriteMCP",
+      "repository": "https://github.com/marek-knappe/EventbriteMCP"
+    }
+  ]
+}

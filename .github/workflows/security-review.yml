@@ -1,0 +1,55 @@
+name: Claude security review
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  security-review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Claude Code security review
+        id: review
+        uses: anthropics/claude-code-security-review@main
+        with:
+          claude-api-key: ${{ secrets.CLAUDE_API_KEY }}
+          comment-pr: true
+          upload-results: false
+          custom-security-scan-instructions: >-
+            Pay special attention to: credential handling (API keys must never be logged or
+            leaked in error responses), input validation (path parameters like transactionId
+            and eventId must not allow path traversal), and proper use of HTTP Basic Auth
+            headers. Flag any hardcoded secrets, missing input sanitization, or insecure
+            HTTP practices.
+
+      - name: Post or clear review summary
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        env:
+          FINDINGS: ${{ steps.review.outputs.findings-count }}
+        with:
+          script: |
+            const n = parseInt(process.env.FINDINGS || '0', 10);
+            const marker = '<!-- claude-security-review-summary -->';
+            const { owner, repo } = context.repo;
+            const issue_number = context.payload.pull_request.number;
+            const { data: comments } = await github.rest.issues.listComments({ owner, repo, issue_number });
+            const existing = comments.find((c) => c.body && c.body.includes(marker));
+            if (n > 0) {
+              const body = `${marker}\n⚠️ **Claude security review:** ${n} potential issue(s) found — see the inline comments above.`;
+              if (existing) {
+                await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+              } else {
+                await github.rest.issues.createComment({ owner, repo, issue_number, body });
+              }
+            } else if (existing) {
+              await github.rest.issues.deleteComment({ owner, repo, comment_id: existing.id });
+            }
