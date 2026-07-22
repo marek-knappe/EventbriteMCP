@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "eventbrite": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/dist/index.cjs"],
+      "env": {
+        "EVENTBRITE_API_KEY": "${EVENTBRITE_API_KEY}"
+      }
+    }
+  }
+}
