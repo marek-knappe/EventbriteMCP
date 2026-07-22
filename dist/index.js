@@ -323,6 +323,410 @@ server.registerTool("update_venue", {
         venue.address = address;
     return { content: [{ type: "text", text: await api("POST", `/venues/${encodeURIComponent(venue_id)}/`, undefined, { venue }) }] };
 });
+// ── Users ──
+server.registerTool("get_me", {
+    description: "Get your own Eventbrite user account info",
+    inputSchema: z.object({}),
+}, async () => ({
+    content: [{ type: "text", text: await api("GET", "/users/me/") }],
+}));
+server.registerTool("get_user", {
+    description: "Get a user account by ID",
+    inputSchema: z.object({ user_id: z.string().describe("User ID") }),
+}, async ({ user_id }) => ({
+    content: [{ type: "text", text: await api("GET", `/users/${encodeURIComponent(user_id)}/`) }],
+}));
+// ── Organizations ──
+server.registerTool("list_my_organizations", {
+    description: "List your organizations",
+    inputSchema: z.object({}),
+}, async () => ({
+    content: [{ type: "text", text: await api("GET", "/users/me/organizations/") }],
+}));
+server.registerTool("list_org_members", {
+    description: "List members of your organization",
+    inputSchema: z.object({ page: z.string().optional().describe("Page number") }),
+}, async ({ page }) => {
+    const orgId = await getOrgId();
+    return { content: [{ type: "text", text: await api("GET", `/organizations/${orgId}/members/`, { page: page ?? "" }) }] };
+});
+server.registerTool("list_org_roles", {
+    description: "List roles for your organization",
+    inputSchema: z.object({}),
+}, async () => {
+    const orgId = await getOrgId();
+    return { content: [{ type: "text", text: await api("GET", `/organizations/${orgId}/roles/`) }] };
+});
+// ── Event Series ──
+server.registerTool("get_event_series", {
+    description: "Get event series details",
+    inputSchema: z.object({ series_id: z.string().describe("Series ID") }),
+}, async ({ series_id }) => ({
+    content: [{ type: "text", text: await api("GET", `/series/${encodeURIComponent(series_id)}/`) }],
+}));
+server.registerTool("list_events_by_series", {
+    description: "List events in a series",
+    inputSchema: z.object({
+        series_id: z.string().describe("Series ID"),
+        page: z.string().optional().describe("Page number"),
+    }),
+}, async ({ series_id, page }) => ({
+    content: [{ type: "text", text: await api("GET", `/series/${encodeURIComponent(series_id)}/events/`, { page: page ?? "" }) }],
+}));
+// ── Event Description ──
+server.registerTool("get_event_description", {
+    description: "Get full HTML description for an event",
+    inputSchema: z.object({ event_id: z.string().describe("Event ID") }),
+}, async ({ event_id }) => ({
+    content: [{ type: "text", text: await api("GET", `/events/${encodeURIComponent(event_id)}/description/`) }],
+}));
+// ── Copy Event ──
+server.registerTool("copy_event", {
+    description: "Copy/duplicate an event",
+    inputSchema: z.object({ event_id: z.string().describe("Event ID to copy") }),
+}, async ({ event_id }) => ({
+    content: [{ type: "text", text: await api("POST", `/events/${encodeURIComponent(event_id)}/copy/`) }],
+}));
+// ── Structured Content ──
+server.registerTool("get_structured_content_published", {
+    description: "Get the latest published structured content for an event",
+    inputSchema: z.object({ event_id: z.string().describe("Event ID") }),
+}, async ({ event_id }) => ({
+    content: [{ type: "text", text: await api("GET", `/events/${encodeURIComponent(event_id)}/structured_content/`) }],
+}));
+server.registerTool("get_structured_content_draft", {
+    description: "Get the latest working/draft version of structured content for an event",
+    inputSchema: z.object({ event_id: z.string().describe("Event ID") }),
+}, async ({ event_id }) => ({
+    content: [{ type: "text", text: await api("GET", `/events/${encodeURIComponent(event_id)}/structured_content/?purpose=listing`) }],
+}));
+// ── Display Settings ──
+server.registerTool("get_display_settings", {
+    description: "Get display settings for an event",
+    inputSchema: z.object({ event_id: z.string().describe("Event ID") }),
+}, async ({ event_id }) => ({
+    content: [{ type: "text", text: await api("GET", `/events/${encodeURIComponent(event_id)}/display_settings/`) }],
+}));
+server.registerTool("update_display_settings", {
+    description: "Update display settings for an event",
+    inputSchema: z.object({
+        event_id: z.string().describe("Event ID"),
+        show_remaining: z.boolean().optional().describe("Show remaining tickets count"),
+        show_map: z.boolean().optional().describe("Show venue map"),
+    }),
+}, async ({ event_id, show_remaining, show_map }) => {
+    const display_settings = {};
+    if (show_remaining !== undefined)
+        display_settings.show_remaining = show_remaining;
+    if (show_map !== undefined)
+        display_settings.show_map = show_map;
+    return { content: [{ type: "text", text: await api("POST", `/events/${encodeURIComponent(event_id)}/display_settings/`, undefined, { display_settings }) }] };
+});
+// ── Ticket Buyer Settings ──
+server.registerTool("get_ticket_buyer_settings", {
+    description: "Get ticket buyer settings for an event",
+    inputSchema: z.object({ event_id: z.string().describe("Event ID") }),
+}, async ({ event_id }) => ({
+    content: [{ type: "text", text: await api("GET", `/events/${encodeURIComponent(event_id)}/ticket_buyer_settings/`) }],
+}));
+// ── Text Overrides ──
+server.registerTool("get_text_overrides", {
+    description: "Get text overrides for an event",
+    inputSchema: z.object({ event_id: z.string().describe("Event ID") }),
+}, async ({ event_id }) => ({
+    content: [{ type: "text", text: await api("GET", `/events/${encodeURIComponent(event_id)}/text_overrides/`) }],
+}));
+// ── Categories ──
+server.registerTool("list_categories", {
+    description: "List all event categories",
+    inputSchema: z.object({}),
+}, async () => ({
+    content: [{ type: "text", text: await api("GET", "/categories/") }],
+}));
+server.registerTool("get_category", {
+    description: "Get a category by ID",
+    inputSchema: z.object({ category_id: z.string().describe("Category ID") }),
+}, async ({ category_id }) => ({
+    content: [{ type: "text", text: await api("GET", `/categories/${encodeURIComponent(category_id)}/`) }],
+}));
+server.registerTool("list_subcategories", {
+    description: "List all event subcategories",
+    inputSchema: z.object({}),
+}, async () => ({
+    content: [{ type: "text", text: await api("GET", "/subcategories/") }],
+}));
+server.registerTool("get_subcategory", {
+    description: "Get a subcategory by ID",
+    inputSchema: z.object({ subcategory_id: z.string().describe("Subcategory ID") }),
+}, async ({ subcategory_id }) => ({
+    content: [{ type: "text", text: await api("GET", `/subcategories/${encodeURIComponent(subcategory_id)}/`) }],
+}));
+// ── Formats ──
+server.registerTool("list_formats", {
+    description: "List all event formats (e.g. conference, seminar, concert)",
+    inputSchema: z.object({}),
+}, async () => ({
+    content: [{ type: "text", text: await api("GET", "/formats/") }],
+}));
+server.registerTool("get_format", {
+    description: "Get an event format by ID",
+    inputSchema: z.object({ format_id: z.string().describe("Format ID") }),
+}, async ({ format_id }) => ({
+    content: [{ type: "text", text: await api("GET", `/formats/${encodeURIComponent(format_id)}/`) }],
+}));
+// ── Discounts ──
+server.registerTool("list_discounts", {
+    description: "Search discounts for your organization",
+    inputSchema: z.object({
+        page: z.string().optional().describe("Page number"),
+        code: z.string().optional().describe("Filter by discount code"),
+    }),
+}, async ({ page, code }) => {
+    const orgId = await getOrgId();
+    return { content: [{ type: "text", text: await api("GET", `/organizations/${orgId}/discounts/`, { page: page ?? "", code: code ?? "" }) }] };
+});
+server.registerTool("get_discount", {
+    description: "Get a discount by ID",
+    inputSchema: z.object({ discount_id: z.string().describe("Discount ID") }),
+}, async ({ discount_id }) => ({
+    content: [{ type: "text", text: await api("GET", `/discounts/${encodeURIComponent(discount_id)}/`) }],
+}));
+server.registerTool("create_discount", {
+    description: "Create a discount code",
+    inputSchema: z.object({
+        code: z.string().describe("Discount code"),
+        type: z.string().describe("Type: coded, public, hold, access"),
+        amount_off: z.string().optional().describe("Amount off in minor units with currency (e.g. 'USD,500' for $5)"),
+        percent_off: z.string().optional().describe("Percentage off (e.g. '20' for 20%)"),
+        event_id: z.string().optional().describe("Limit to specific event"),
+        quantity_available: z.number().optional().describe("Number of uses available"),
+    }),
+}, async ({ code, type, amount_off, percent_off, event_id, quantity_available }) => {
+    const discount = { code, type };
+    if (percent_off)
+        discount.percent_off = percent_off;
+    if (amount_off) {
+        const [currency, value] = amount_off.split(",");
+        discount.amount_off = { currency, value: parseInt(value) };
+    }
+    if (event_id)
+        discount.event_id = event_id;
+    if (quantity_available !== undefined)
+        discount.quantity_available = quantity_available;
+    return { content: [{ type: "text", text: await api("POST", "/discounts/", undefined, { discount }) }] };
+});
+server.registerTool("update_discount", {
+    description: "Update a discount",
+    inputSchema: z.object({
+        discount_id: z.string().describe("Discount ID"),
+        code: z.string().optional().describe("New code"),
+        percent_off: z.string().optional().describe("New percentage off"),
+        quantity_available: z.number().optional().describe("New quantity available"),
+    }),
+}, async ({ discount_id, code, percent_off, quantity_available }) => {
+    const discount = {};
+    if (code)
+        discount.code = code;
+    if (percent_off)
+        discount.percent_off = percent_off;
+    if (quantity_available !== undefined)
+        discount.quantity_available = quantity_available;
+    return { content: [{ type: "text", text: await api("POST", `/discounts/${encodeURIComponent(discount_id)}/`, undefined, { discount }) }] };
+});
+server.registerTool("delete_discount", {
+    description: "Delete a discount",
+    inputSchema: z.object({ discount_id: z.string().describe("Discount ID") }),
+}, async ({ discount_id }) => ({
+    content: [{ type: "text", text: await api("DELETE", `/discounts/${encodeURIComponent(discount_id)}/`) }],
+}));
+// ── Questions (Default) ──
+server.registerTool("list_default_questions", {
+    description: "List default questions for an event",
+    inputSchema: z.object({ event_id: z.string().describe("Event ID") }),
+}, async ({ event_id }) => ({
+    content: [{ type: "text", text: await api("GET", `/events/${encodeURIComponent(event_id)}/questions/`) }],
+}));
+server.registerTool("get_default_question", {
+    description: "Get a default question by ID",
+    inputSchema: z.object({
+        event_id: z.string().describe("Event ID"),
+        question_id: z.string().describe("Question ID"),
+    }),
+}, async ({ event_id, question_id }) => ({
+    content: [{ type: "text", text: await api("GET", `/events/${encodeURIComponent(event_id)}/questions/${encodeURIComponent(question_id)}/`) }],
+}));
+// ── Questions (Custom) ──
+server.registerTool("list_custom_questions", {
+    description: "List custom questions for an event",
+    inputSchema: z.object({ event_id: z.string().describe("Event ID") }),
+}, async ({ event_id }) => ({
+    content: [{ type: "text", text: await api("GET", `/events/${encodeURIComponent(event_id)}/canned_questions/`) }],
+}));
+server.registerTool("get_custom_question", {
+    description: "Get a custom question by ID",
+    inputSchema: z.object({
+        event_id: z.string().describe("Event ID"),
+        question_id: z.string().describe("Question ID"),
+    }),
+}, async ({ event_id, question_id }) => ({
+    content: [{ type: "text", text: await api("GET", `/events/${encodeURIComponent(event_id)}/canned_questions/${encodeURIComponent(question_id)}/`) }],
+}));
+// ── Ticket Groups ──
+server.registerTool("list_ticket_groups", {
+    description: "List ticket groups for your organization",
+    inputSchema: z.object({ page: z.string().optional().describe("Page number") }),
+}, async ({ page }) => {
+    const orgId = await getOrgId();
+    return { content: [{ type: "text", text: await api("GET", `/organizations/${orgId}/ticket_groups/`, { page: page ?? "" }) }] };
+});
+server.registerTool("get_ticket_group", {
+    description: "Get a ticket group by ID",
+    inputSchema: z.object({ ticket_group_id: z.string().describe("Ticket group ID") }),
+}, async ({ ticket_group_id }) => ({
+    content: [{ type: "text", text: await api("GET", `/ticket_groups/${encodeURIComponent(ticket_group_id)}/`) }],
+}));
+server.registerTool("create_ticket_group", {
+    description: "Create a ticket group",
+    inputSchema: z.object({
+        name: z.string().describe("Ticket group name"),
+        event_id: z.string().describe("Event ID"),
+    }),
+}, async ({ name, event_id }) => ({
+    content: [{ type: "text", text: await api("POST", "/ticket_groups/", undefined, { ticket_group: { name, event_id } }) }],
+}));
+server.registerTool("delete_ticket_group", {
+    description: "Delete a ticket group",
+    inputSchema: z.object({ ticket_group_id: z.string().describe("Ticket group ID") }),
+}, async ({ ticket_group_id }) => ({
+    content: [{ type: "text", text: await api("DELETE", `/ticket_groups/${encodeURIComponent(ticket_group_id)}/`) }],
+}));
+// ── Inventory Tiers ──
+server.registerTool("list_inventory_tiers", {
+    description: "List inventory tiers for an event",
+    inputSchema: z.object({ event_id: z.string().describe("Event ID") }),
+}, async ({ event_id }) => ({
+    content: [{ type: "text", text: await api("GET", `/events/${encodeURIComponent(event_id)}/inventory_tiers/`) }],
+}));
+server.registerTool("get_inventory_tier", {
+    description: "Get an inventory tier by ID",
+    inputSchema: z.object({ inventory_tier_id: z.string().describe("Inventory tier ID") }),
+}, async ({ inventory_tier_id }) => ({
+    content: [{ type: "text", text: await api("GET", `/inventory_tiers/${encodeURIComponent(inventory_tier_id)}/`) }],
+}));
+server.registerTool("delete_inventory_tier", {
+    description: "Delete an inventory tier",
+    inputSchema: z.object({ inventory_tier_id: z.string().describe("Inventory tier ID") }),
+}, async ({ inventory_tier_id }) => ({
+    content: [{ type: "text", text: await api("DELETE", `/inventory_tiers/${encodeURIComponent(inventory_tier_id)}/`) }],
+}));
+// ── Capacity Tiers ──
+server.registerTool("get_capacity_tier", {
+    description: "Get a capacity tier for an event",
+    inputSchema: z.object({ event_id: z.string().describe("Event ID") }),
+}, async ({ event_id }) => ({
+    content: [{ type: "text", text: await api("GET", `/events/${encodeURIComponent(event_id)}/capacity_tier/`) }],
+}));
+// ── Teams ──
+server.registerTool("list_event_teams", {
+    description: "List teams for an event",
+    inputSchema: z.object({ event_id: z.string().describe("Event ID") }),
+}, async ({ event_id }) => ({
+    content: [{ type: "text", text: await api("GET", `/events/${encodeURIComponent(event_id)}/teams/`) }],
+}));
+server.registerTool("get_team", {
+    description: "Get team details",
+    inputSchema: z.object({
+        event_id: z.string().describe("Event ID"),
+        team_id: z.string().describe("Team ID"),
+    }),
+}, async ({ event_id, team_id }) => ({
+    content: [{ type: "text", text: await api("GET", `/events/${encodeURIComponent(event_id)}/teams/${encodeURIComponent(team_id)}/`) }],
+}));
+server.registerTool("list_team_attendees", {
+    description: "List attendees for a team",
+    inputSchema: z.object({
+        event_id: z.string().describe("Event ID"),
+        team_id: z.string().describe("Team ID"),
+    }),
+}, async ({ event_id, team_id }) => ({
+    content: [{ type: "text", text: await api("GET", `/events/${encodeURIComponent(event_id)}/teams/${encodeURIComponent(team_id)}/attendees/`) }],
+}));
+// ── Reports ──
+server.registerTool("get_sales_report", {
+    description: "Get sales report for an event",
+    inputSchema: z.object({
+        event_id: z.string().describe("Event ID"),
+        date_facet: z.string().optional().describe("Group by: day, event, summary"),
+    }),
+}, async ({ event_id, date_facet }) => ({
+    content: [{ type: "text", text: await api("GET", `/reports/sales/`, { event_ids: event_id, date_facet: date_facet ?? "" }) }],
+}));
+server.registerTool("get_attendee_report", {
+    description: "Get attendee report for an event",
+    inputSchema: z.object({ event_id: z.string().describe("Event ID") }),
+}, async ({ event_id }) => ({
+    content: [{ type: "text", text: await api("GET", `/reports/attendees/`, { event_ids: event_id }) }],
+}));
+// ── Media ──
+server.registerTool("get_media", {
+    description: "Get media details by ID",
+    inputSchema: z.object({ media_id: z.string().describe("Media ID") }),
+}, async ({ media_id }) => ({
+    content: [{ type: "text", text: await api("GET", `/media/${encodeURIComponent(media_id)}/`) }],
+}));
+// ── Webhooks ──
+server.registerTool("list_webhooks", {
+    description: "List webhooks for your organization",
+    inputSchema: z.object({}),
+}, async () => {
+    const orgId = await getOrgId();
+    return { content: [{ type: "text", text: await api("GET", `/organizations/${orgId}/webhooks/`) }] };
+});
+server.registerTool("create_webhook", {
+    description: "Create a webhook for your organization",
+    inputSchema: z.object({
+        endpoint_url: z.string().describe("URL to receive webhook events"),
+        actions: z.string().describe("Comma-separated actions (e.g. 'order.placed,event.published')"),
+        event_id: z.string().optional().describe("Limit to specific event"),
+    }),
+}, async ({ endpoint_url, actions, event_id }) => {
+    const orgId = await getOrgId();
+    const body = { endpoint_url, actions };
+    if (event_id)
+        body.event_id = event_id;
+    return { content: [{ type: "text", text: await api("POST", `/organizations/${orgId}/webhooks/`, undefined, body) }] };
+});
+server.registerTool("delete_webhook", {
+    description: "Delete a webhook",
+    inputSchema: z.object({ webhook_id: z.string().describe("Webhook ID") }),
+}, async ({ webhook_id }) => ({
+    content: [{ type: "text", text: await api("DELETE", `/webhooks/${encodeURIComponent(webhook_id)}/`) }],
+}));
+// ── Seat Maps ──
+server.registerTool("list_seat_maps", {
+    description: "List seat maps for your organization",
+    inputSchema: z.object({}),
+}, async () => {
+    const orgId = await getOrgId();
+    return { content: [{ type: "text", text: await api("GET", `/organizations/${orgId}/seat_maps/`) }] };
+});
+// ── Orders by User ──
+server.registerTool("list_orders_by_user", {
+    description: "List orders for a specific user",
+    inputSchema: z.object({
+        user_id: z.string().describe("User ID"),
+        page: z.string().optional().describe("Page number"),
+    }),
+}, async ({ user_id, page }) => ({
+    content: [{ type: "text", text: await api("GET", `/users/${encodeURIComponent(user_id)}/orders/`, { page: page ?? "" }) }],
+}));
+// ── Balance ──
+server.registerTool("get_balance", {
+    description: "Get remaining balance for an event",
+    inputSchema: z.object({ event_id: z.string().describe("Event ID") }),
+}, async ({ event_id }) => ({
+    content: [{ type: "text", text: await api("GET", `/events/${encodeURIComponent(event_id)}/payout_summary/`) }],
+}));
 // ── Start Server ──
 async function main() {
     const transport = new StdioServerTransport();

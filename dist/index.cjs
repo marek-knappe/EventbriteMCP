@@ -21425,6 +21425,386 @@ server.registerTool("update_venue", {
     venue.address = address;
   return { content: [{ type: "text", text: await api("POST", `/venues/${encodeURIComponent(venue_id)}/`, void 0, { venue }) }] };
 });
+server.registerTool("get_me", {
+  description: "Get your own Eventbrite user account info",
+  inputSchema: external_exports.object({})
+}, async () => ({
+  content: [{ type: "text", text: await api("GET", "/users/me/") }]
+}));
+server.registerTool("get_user", {
+  description: "Get a user account by ID",
+  inputSchema: external_exports.object({ user_id: external_exports.string().describe("User ID") })
+}, async ({ user_id }) => ({
+  content: [{ type: "text", text: await api("GET", `/users/${encodeURIComponent(user_id)}/`) }]
+}));
+server.registerTool("list_my_organizations", {
+  description: "List your organizations",
+  inputSchema: external_exports.object({})
+}, async () => ({
+  content: [{ type: "text", text: await api("GET", "/users/me/organizations/") }]
+}));
+server.registerTool("list_org_members", {
+  description: "List members of your organization",
+  inputSchema: external_exports.object({ page: external_exports.string().optional().describe("Page number") })
+}, async ({ page }) => {
+  const orgId = await getOrgId();
+  return { content: [{ type: "text", text: await api("GET", `/organizations/${orgId}/members/`, { page: page ?? "" }) }] };
+});
+server.registerTool("list_org_roles", {
+  description: "List roles for your organization",
+  inputSchema: external_exports.object({})
+}, async () => {
+  const orgId = await getOrgId();
+  return { content: [{ type: "text", text: await api("GET", `/organizations/${orgId}/roles/`) }] };
+});
+server.registerTool("get_event_series", {
+  description: "Get event series details",
+  inputSchema: external_exports.object({ series_id: external_exports.string().describe("Series ID") })
+}, async ({ series_id }) => ({
+  content: [{ type: "text", text: await api("GET", `/series/${encodeURIComponent(series_id)}/`) }]
+}));
+server.registerTool("list_events_by_series", {
+  description: "List events in a series",
+  inputSchema: external_exports.object({
+    series_id: external_exports.string().describe("Series ID"),
+    page: external_exports.string().optional().describe("Page number")
+  })
+}, async ({ series_id, page }) => ({
+  content: [{ type: "text", text: await api("GET", `/series/${encodeURIComponent(series_id)}/events/`, { page: page ?? "" }) }]
+}));
+server.registerTool("get_event_description", {
+  description: "Get full HTML description for an event",
+  inputSchema: external_exports.object({ event_id: external_exports.string().describe("Event ID") })
+}, async ({ event_id }) => ({
+  content: [{ type: "text", text: await api("GET", `/events/${encodeURIComponent(event_id)}/description/`) }]
+}));
+server.registerTool("copy_event", {
+  description: "Copy/duplicate an event",
+  inputSchema: external_exports.object({ event_id: external_exports.string().describe("Event ID to copy") })
+}, async ({ event_id }) => ({
+  content: [{ type: "text", text: await api("POST", `/events/${encodeURIComponent(event_id)}/copy/`) }]
+}));
+server.registerTool("get_structured_content_published", {
+  description: "Get the latest published structured content for an event",
+  inputSchema: external_exports.object({ event_id: external_exports.string().describe("Event ID") })
+}, async ({ event_id }) => ({
+  content: [{ type: "text", text: await api("GET", `/events/${encodeURIComponent(event_id)}/structured_content/`) }]
+}));
+server.registerTool("get_structured_content_draft", {
+  description: "Get the latest working/draft version of structured content for an event",
+  inputSchema: external_exports.object({ event_id: external_exports.string().describe("Event ID") })
+}, async ({ event_id }) => ({
+  content: [{ type: "text", text: await api("GET", `/events/${encodeURIComponent(event_id)}/structured_content/?purpose=listing`) }]
+}));
+server.registerTool("get_display_settings", {
+  description: "Get display settings for an event",
+  inputSchema: external_exports.object({ event_id: external_exports.string().describe("Event ID") })
+}, async ({ event_id }) => ({
+  content: [{ type: "text", text: await api("GET", `/events/${encodeURIComponent(event_id)}/display_settings/`) }]
+}));
+server.registerTool("update_display_settings", {
+  description: "Update display settings for an event",
+  inputSchema: external_exports.object({
+    event_id: external_exports.string().describe("Event ID"),
+    show_remaining: external_exports.boolean().optional().describe("Show remaining tickets count"),
+    show_map: external_exports.boolean().optional().describe("Show venue map")
+  })
+}, async ({ event_id, show_remaining, show_map }) => {
+  const display_settings = {};
+  if (show_remaining !== void 0)
+    display_settings.show_remaining = show_remaining;
+  if (show_map !== void 0)
+    display_settings.show_map = show_map;
+  return { content: [{ type: "text", text: await api("POST", `/events/${encodeURIComponent(event_id)}/display_settings/`, void 0, { display_settings }) }] };
+});
+server.registerTool("get_ticket_buyer_settings", {
+  description: "Get ticket buyer settings for an event",
+  inputSchema: external_exports.object({ event_id: external_exports.string().describe("Event ID") })
+}, async ({ event_id }) => ({
+  content: [{ type: "text", text: await api("GET", `/events/${encodeURIComponent(event_id)}/ticket_buyer_settings/`) }]
+}));
+server.registerTool("get_text_overrides", {
+  description: "Get text overrides for an event",
+  inputSchema: external_exports.object({ event_id: external_exports.string().describe("Event ID") })
+}, async ({ event_id }) => ({
+  content: [{ type: "text", text: await api("GET", `/events/${encodeURIComponent(event_id)}/text_overrides/`) }]
+}));
+server.registerTool("list_categories", {
+  description: "List all event categories",
+  inputSchema: external_exports.object({})
+}, async () => ({
+  content: [{ type: "text", text: await api("GET", "/categories/") }]
+}));
+server.registerTool("get_category", {
+  description: "Get a category by ID",
+  inputSchema: external_exports.object({ category_id: external_exports.string().describe("Category ID") })
+}, async ({ category_id }) => ({
+  content: [{ type: "text", text: await api("GET", `/categories/${encodeURIComponent(category_id)}/`) }]
+}));
+server.registerTool("list_subcategories", {
+  description: "List all event subcategories",
+  inputSchema: external_exports.object({})
+}, async () => ({
+  content: [{ type: "text", text: await api("GET", "/subcategories/") }]
+}));
+server.registerTool("get_subcategory", {
+  description: "Get a subcategory by ID",
+  inputSchema: external_exports.object({ subcategory_id: external_exports.string().describe("Subcategory ID") })
+}, async ({ subcategory_id }) => ({
+  content: [{ type: "text", text: await api("GET", `/subcategories/${encodeURIComponent(subcategory_id)}/`) }]
+}));
+server.registerTool("list_formats", {
+  description: "List all event formats (e.g. conference, seminar, concert)",
+  inputSchema: external_exports.object({})
+}, async () => ({
+  content: [{ type: "text", text: await api("GET", "/formats/") }]
+}));
+server.registerTool("get_format", {
+  description: "Get an event format by ID",
+  inputSchema: external_exports.object({ format_id: external_exports.string().describe("Format ID") })
+}, async ({ format_id }) => ({
+  content: [{ type: "text", text: await api("GET", `/formats/${encodeURIComponent(format_id)}/`) }]
+}));
+server.registerTool("list_discounts", {
+  description: "Search discounts for your organization",
+  inputSchema: external_exports.object({
+    page: external_exports.string().optional().describe("Page number"),
+    code: external_exports.string().optional().describe("Filter by discount code")
+  })
+}, async ({ page, code }) => {
+  const orgId = await getOrgId();
+  return { content: [{ type: "text", text: await api("GET", `/organizations/${orgId}/discounts/`, { page: page ?? "", code: code ?? "" }) }] };
+});
+server.registerTool("get_discount", {
+  description: "Get a discount by ID",
+  inputSchema: external_exports.object({ discount_id: external_exports.string().describe("Discount ID") })
+}, async ({ discount_id }) => ({
+  content: [{ type: "text", text: await api("GET", `/discounts/${encodeURIComponent(discount_id)}/`) }]
+}));
+server.registerTool("create_discount", {
+  description: "Create a discount code",
+  inputSchema: external_exports.object({
+    code: external_exports.string().describe("Discount code"),
+    type: external_exports.string().describe("Type: coded, public, hold, access"),
+    amount_off: external_exports.string().optional().describe("Amount off in minor units with currency (e.g. 'USD,500' for $5)"),
+    percent_off: external_exports.string().optional().describe("Percentage off (e.g. '20' for 20%)"),
+    event_id: external_exports.string().optional().describe("Limit to specific event"),
+    quantity_available: external_exports.number().optional().describe("Number of uses available")
+  })
+}, async ({ code, type, amount_off, percent_off, event_id, quantity_available }) => {
+  const discount = { code, type };
+  if (percent_off)
+    discount.percent_off = percent_off;
+  if (amount_off) {
+    const [currency, value] = amount_off.split(",");
+    discount.amount_off = { currency, value: parseInt(value) };
+  }
+  if (event_id)
+    discount.event_id = event_id;
+  if (quantity_available !== void 0)
+    discount.quantity_available = quantity_available;
+  return { content: [{ type: "text", text: await api("POST", "/discounts/", void 0, { discount }) }] };
+});
+server.registerTool("update_discount", {
+  description: "Update a discount",
+  inputSchema: external_exports.object({
+    discount_id: external_exports.string().describe("Discount ID"),
+    code: external_exports.string().optional().describe("New code"),
+    percent_off: external_exports.string().optional().describe("New percentage off"),
+    quantity_available: external_exports.number().optional().describe("New quantity available")
+  })
+}, async ({ discount_id, code, percent_off, quantity_available }) => {
+  const discount = {};
+  if (code)
+    discount.code = code;
+  if (percent_off)
+    discount.percent_off = percent_off;
+  if (quantity_available !== void 0)
+    discount.quantity_available = quantity_available;
+  return { content: [{ type: "text", text: await api("POST", `/discounts/${encodeURIComponent(discount_id)}/`, void 0, { discount }) }] };
+});
+server.registerTool("delete_discount", {
+  description: "Delete a discount",
+  inputSchema: external_exports.object({ discount_id: external_exports.string().describe("Discount ID") })
+}, async ({ discount_id }) => ({
+  content: [{ type: "text", text: await api("DELETE", `/discounts/${encodeURIComponent(discount_id)}/`) }]
+}));
+server.registerTool("list_default_questions", {
+  description: "List default questions for an event",
+  inputSchema: external_exports.object({ event_id: external_exports.string().describe("Event ID") })
+}, async ({ event_id }) => ({
+  content: [{ type: "text", text: await api("GET", `/events/${encodeURIComponent(event_id)}/questions/`) }]
+}));
+server.registerTool("get_default_question", {
+  description: "Get a default question by ID",
+  inputSchema: external_exports.object({
+    event_id: external_exports.string().describe("Event ID"),
+    question_id: external_exports.string().describe("Question ID")
+  })
+}, async ({ event_id, question_id }) => ({
+  content: [{ type: "text", text: await api("GET", `/events/${encodeURIComponent(event_id)}/questions/${encodeURIComponent(question_id)}/`) }]
+}));
+server.registerTool("list_custom_questions", {
+  description: "List custom questions for an event",
+  inputSchema: external_exports.object({ event_id: external_exports.string().describe("Event ID") })
+}, async ({ event_id }) => ({
+  content: [{ type: "text", text: await api("GET", `/events/${encodeURIComponent(event_id)}/canned_questions/`) }]
+}));
+server.registerTool("get_custom_question", {
+  description: "Get a custom question by ID",
+  inputSchema: external_exports.object({
+    event_id: external_exports.string().describe("Event ID"),
+    question_id: external_exports.string().describe("Question ID")
+  })
+}, async ({ event_id, question_id }) => ({
+  content: [{ type: "text", text: await api("GET", `/events/${encodeURIComponent(event_id)}/canned_questions/${encodeURIComponent(question_id)}/`) }]
+}));
+server.registerTool("list_ticket_groups", {
+  description: "List ticket groups for your organization",
+  inputSchema: external_exports.object({ page: external_exports.string().optional().describe("Page number") })
+}, async ({ page }) => {
+  const orgId = await getOrgId();
+  return { content: [{ type: "text", text: await api("GET", `/organizations/${orgId}/ticket_groups/`, { page: page ?? "" }) }] };
+});
+server.registerTool("get_ticket_group", {
+  description: "Get a ticket group by ID",
+  inputSchema: external_exports.object({ ticket_group_id: external_exports.string().describe("Ticket group ID") })
+}, async ({ ticket_group_id }) => ({
+  content: [{ type: "text", text: await api("GET", `/ticket_groups/${encodeURIComponent(ticket_group_id)}/`) }]
+}));
+server.registerTool("create_ticket_group", {
+  description: "Create a ticket group",
+  inputSchema: external_exports.object({
+    name: external_exports.string().describe("Ticket group name"),
+    event_id: external_exports.string().describe("Event ID")
+  })
+}, async ({ name, event_id }) => ({
+  content: [{ type: "text", text: await api("POST", "/ticket_groups/", void 0, { ticket_group: { name, event_id } }) }]
+}));
+server.registerTool("delete_ticket_group", {
+  description: "Delete a ticket group",
+  inputSchema: external_exports.object({ ticket_group_id: external_exports.string().describe("Ticket group ID") })
+}, async ({ ticket_group_id }) => ({
+  content: [{ type: "text", text: await api("DELETE", `/ticket_groups/${encodeURIComponent(ticket_group_id)}/`) }]
+}));
+server.registerTool("list_inventory_tiers", {
+  description: "List inventory tiers for an event",
+  inputSchema: external_exports.object({ event_id: external_exports.string().describe("Event ID") })
+}, async ({ event_id }) => ({
+  content: [{ type: "text", text: await api("GET", `/events/${encodeURIComponent(event_id)}/inventory_tiers/`) }]
+}));
+server.registerTool("get_inventory_tier", {
+  description: "Get an inventory tier by ID",
+  inputSchema: external_exports.object({ inventory_tier_id: external_exports.string().describe("Inventory tier ID") })
+}, async ({ inventory_tier_id }) => ({
+  content: [{ type: "text", text: await api("GET", `/inventory_tiers/${encodeURIComponent(inventory_tier_id)}/`) }]
+}));
+server.registerTool("delete_inventory_tier", {
+  description: "Delete an inventory tier",
+  inputSchema: external_exports.object({ inventory_tier_id: external_exports.string().describe("Inventory tier ID") })
+}, async ({ inventory_tier_id }) => ({
+  content: [{ type: "text", text: await api("DELETE", `/inventory_tiers/${encodeURIComponent(inventory_tier_id)}/`) }]
+}));
+server.registerTool("get_capacity_tier", {
+  description: "Get a capacity tier for an event",
+  inputSchema: external_exports.object({ event_id: external_exports.string().describe("Event ID") })
+}, async ({ event_id }) => ({
+  content: [{ type: "text", text: await api("GET", `/events/${encodeURIComponent(event_id)}/capacity_tier/`) }]
+}));
+server.registerTool("list_event_teams", {
+  description: "List teams for an event",
+  inputSchema: external_exports.object({ event_id: external_exports.string().describe("Event ID") })
+}, async ({ event_id }) => ({
+  content: [{ type: "text", text: await api("GET", `/events/${encodeURIComponent(event_id)}/teams/`) }]
+}));
+server.registerTool("get_team", {
+  description: "Get team details",
+  inputSchema: external_exports.object({
+    event_id: external_exports.string().describe("Event ID"),
+    team_id: external_exports.string().describe("Team ID")
+  })
+}, async ({ event_id, team_id }) => ({
+  content: [{ type: "text", text: await api("GET", `/events/${encodeURIComponent(event_id)}/teams/${encodeURIComponent(team_id)}/`) }]
+}));
+server.registerTool("list_team_attendees", {
+  description: "List attendees for a team",
+  inputSchema: external_exports.object({
+    event_id: external_exports.string().describe("Event ID"),
+    team_id: external_exports.string().describe("Team ID")
+  })
+}, async ({ event_id, team_id }) => ({
+  content: [{ type: "text", text: await api("GET", `/events/${encodeURIComponent(event_id)}/teams/${encodeURIComponent(team_id)}/attendees/`) }]
+}));
+server.registerTool("get_sales_report", {
+  description: "Get sales report for an event",
+  inputSchema: external_exports.object({
+    event_id: external_exports.string().describe("Event ID"),
+    date_facet: external_exports.string().optional().describe("Group by: day, event, summary")
+  })
+}, async ({ event_id, date_facet }) => ({
+  content: [{ type: "text", text: await api("GET", `/reports/sales/`, { event_ids: event_id, date_facet: date_facet ?? "" }) }]
+}));
+server.registerTool("get_attendee_report", {
+  description: "Get attendee report for an event",
+  inputSchema: external_exports.object({ event_id: external_exports.string().describe("Event ID") })
+}, async ({ event_id }) => ({
+  content: [{ type: "text", text: await api("GET", `/reports/attendees/`, { event_ids: event_id }) }]
+}));
+server.registerTool("get_media", {
+  description: "Get media details by ID",
+  inputSchema: external_exports.object({ media_id: external_exports.string().describe("Media ID") })
+}, async ({ media_id }) => ({
+  content: [{ type: "text", text: await api("GET", `/media/${encodeURIComponent(media_id)}/`) }]
+}));
+server.registerTool("list_webhooks", {
+  description: "List webhooks for your organization",
+  inputSchema: external_exports.object({})
+}, async () => {
+  const orgId = await getOrgId();
+  return { content: [{ type: "text", text: await api("GET", `/organizations/${orgId}/webhooks/`) }] };
+});
+server.registerTool("create_webhook", {
+  description: "Create a webhook for your organization",
+  inputSchema: external_exports.object({
+    endpoint_url: external_exports.string().describe("URL to receive webhook events"),
+    actions: external_exports.string().describe("Comma-separated actions (e.g. 'order.placed,event.published')"),
+    event_id: external_exports.string().optional().describe("Limit to specific event")
+  })
+}, async ({ endpoint_url, actions, event_id }) => {
+  const orgId = await getOrgId();
+  const body = { endpoint_url, actions };
+  if (event_id)
+    body.event_id = event_id;
+  return { content: [{ type: "text", text: await api("POST", `/organizations/${orgId}/webhooks/`, void 0, body) }] };
+});
+server.registerTool("delete_webhook", {
+  description: "Delete a webhook",
+  inputSchema: external_exports.object({ webhook_id: external_exports.string().describe("Webhook ID") })
+}, async ({ webhook_id }) => ({
+  content: [{ type: "text", text: await api("DELETE", `/webhooks/${encodeURIComponent(webhook_id)}/`) }]
+}));
+server.registerTool("list_seat_maps", {
+  description: "List seat maps for your organization",
+  inputSchema: external_exports.object({})
+}, async () => {
+  const orgId = await getOrgId();
+  return { content: [{ type: "text", text: await api("GET", `/organizations/${orgId}/seat_maps/`) }] };
+});
+server.registerTool("list_orders_by_user", {
+  description: "List orders for a specific user",
+  inputSchema: external_exports.object({
+    user_id: external_exports.string().describe("User ID"),
+    page: external_exports.string().optional().describe("Page number")
+  })
+}, async ({ user_id, page }) => ({
+  content: [{ type: "text", text: await api("GET", `/users/${encodeURIComponent(user_id)}/orders/`, { page: page ?? "" }) }]
+}));
+server.registerTool("get_balance", {
+  description: "Get remaining balance for an event",
+  inputSchema: external_exports.object({ event_id: external_exports.string().describe("Event ID") })
+}, async ({ event_id }) => ({
+  content: [{ type: "text", text: await api("GET", `/events/${encodeURIComponent(event_id)}/payout_summary/`) }]
+}));
 async function main() {
   const transport = new StdioServerTransport();
   await server.connect(transport);
