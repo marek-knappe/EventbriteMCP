@@ -49,9 +49,10 @@ async function api(method: string, path: string, params?: Record<string, string>
 function parseCost(input: string): { currency: string; value: number } {
   const parts = input.split(",");
   if (parts.length !== 2) throw new Error(`Invalid cost format "${input}". Expected "CURRENCY,AMOUNT" (e.g. "USD,1000")`);
-  const value = parseInt(parts[1], 10);
-  if (isNaN(value)) throw new Error(`Invalid cost amount "${parts[1]}". Must be a number in minor units.`);
-  return { currency: parts[0], value };
+  const [currency, amountStr] = parts;
+  if (!currency || !/^[A-Z]{3}$/.test(currency)) throw new Error(`Invalid currency "${currency}". Expected 3-letter code (e.g. "USD", "AUD").`);
+  if (!/^-?\d+$/.test(amountStr)) throw new Error(`Invalid cost amount "${amountStr}". Must be an integer in minor units (e.g. "1000" for $10.00).`);
+  return { currency, value: Number(amountStr) };
 }
 
 let cachedOrgId: string | null = null;
